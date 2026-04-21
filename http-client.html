@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Client HTTP Minimaliste</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Courier New', Courier, monospace;
+      background: #f5f5f0;
+      color: #1a1a1a;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    h1 {
+      font-size: 18px;
+      font-weight: 600;
+      margin-bottom: 1.5rem;
+      letter-spacing: .04em;
+    }
+
+    .app {
+      max-width: 820px;
+      margin: 0 auto;
+      background: #fff;
+      border: 1px solid #ddd;
+      border-radius: 10px;
+      padding: 1.5rem;
+    }
+
+    input, select, textarea, button {
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 13px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      padding: 6px 10px;
+      background: #fff;
+      color: #1a1a1a;
+      outline: none;
+      transition: border-color .15s;
+    }
+    input:focus, select:focus, textarea:focus { border-color: #888; }
+
+    .top-bar { display: flex; gap: 8px; margin-bottom: 12px; }
+
+    .method-select { width: 110px; cursor: pointer; }
+
+    .url-input { flex: 1; }
+
+    .send-btn {
+      padding: 6px 20px;
+      font-weight: 600;
+      background: #1a1a1a;
+      color: #fff;
+      border: none;
+      cursor: pointer;
+      transition: opacity .15s;
+    }
+    .send-btn:disabled { opacity: .4; cursor: not-allowed; }
+    .send-btn:hover:not(:disabled) { opacity: .78; }
+
+    .section-label {
+      font-size: 10px;
+      color: #888;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .header-row { display: flex; gap: 8px; align-items: center; margin-bottom: 5px; }
+    .header-key { width: 180px; }
+    .header-val { flex: 1; }
+
+    .add-btn {
+      width: 32px; height: 32px; padding: 0;
+      font-size: 20px; line-height: 1;
+      background: transparent; cursor: pointer;
+      color: #555; border-color: #bbb;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .add-btn:hover { background: #f0f0f0; }
+
+    .remove-btn {
+      width: 26px; height: 26px; padding: 0;
+      background: none; border: none;
+      color: #aaa; cursor: pointer; font-size: 16px;
+      border-radius: 4px;
+    }
+    .remove-btn:hover { color: #c00; background: #fee; }
+
+    .body-area {
+      width: 100%; min-height: 110px;
+      resize: vertical; line-height: 1.5;
+    }
+
+    .divider { border: none; border-top: 1px solid #e5e5e5; margin: 16px 0; }
+
+    .status-bar {
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 10px; font-size: 12px;
+    }
+
+    .status-badge {
+      padding: 2px 12px; border-radius: 20px;
+      font-weight: 600; font-size: 12px; border: 1px solid;
+    }
+    .s2xx { background: #eafaf0; color: #1a7a3a; border-color: #a3d9b5; }
+    .s3xx { background: #e6f1fb; color: #185fa5; border-color: #85b7eb; }
+    .s4xx { background: #faeeda; color: #854f0b; border-color: #fac775; }
+    .s5xx { background: #fcebeb; color: #a32d2d; border-color: #f7c1c1; }
+
+    .time-label { color: #888; }
+
+    .resp-tabs {
+      display: flex; border-bottom: 1px solid #e5e5e5;
+      margin-bottom: 10px;
+    }
+    .tab-btn {
+      padding: 5px 16px; font-size: 12px;
+      background: none; border: none;
+      cursor: pointer; color: #888;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+    }
+    .tab-btn.active { color: #1a1a1a; border-bottom-color: #1a1a1a; }
+    .tab-btn:hover:not(.active) { color: #444; }
+
+    .resp-panel { display: none; }
+    .resp-panel.active { display: block; }
+
+    .resp-body-area {
+      width: 100%; min-height: 140px;
+      background: #f8f8f6; border: 1px solid #e0e0e0;
+      border-radius: 6px; padding: 10px;
+      color: #1a1a1a; white-space: pre-wrap;
+      word-break: break-all; overflow: auto;
+      resize: vertical; font-size: 12px; line-height: 1.6;
+    }
+
+    .headers-table {
+      width: 100%; font-size: 12px;
+      border-collapse: collapse;
+    }
+    .headers-table td {
+      padding: 5px 8px;
+      border-bottom: 1px solid #f0f0f0;
+      vertical-align: top;
+    }
+    .headers-table td:first-child { color: #888; width: 38%; word-break: break-all; }
+    .headers-table td:last-child  { color: #1a1a1a; word-break: break-all; }
+
+    .empty-state { color: #bbb; font-size: 13px; padding: 1rem 0; }
+
+    .spinner {
+      display: inline-block; width: 13px; height: 13px;
+      border: 2px solid #ccc; border-top-color: #1a1a1a;
+      border-radius: 50%; animation: spin .6s linear infinite;
+      vertical-align: middle;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .cors-note {
+      font-size: 11px; color: #666;
+      background: #f8f8f6; border: 1px solid #e0e0e0;
+      border-radius: 6px; padding: 8px 12px; margin-top: 10px;
+      line-height: 1.6;
+    }
+    .cors-note code {
+      background: #ebebeb; padding: 1px 5px; border-radius: 3px; font-size: 11px;
+    }
+
+    .error-msg { color: #a32d2d; font-size: 12px; margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+
+<div class="app">
+  <h1>Client HTTP Minimaliste</h1>
+
+  <!-- Barre principale : méthode + URL + bouton -->
+  <div class="top-bar">
+    <select class="method-select" id="method">
+      <option>GET</option>
+      <option>POST</option>
+      <option>PUT</option>
+      <option>PATCH</option>
+      <option>DELETE</option>
+      <option>HEAD</option>
+      <option>OPTIONS</option>
+    </select>
+    <input class="url-input" id="url" type="text"
+      placeholder="https://jsonplaceholder.typicode.com/posts/1" />
+    <button class="send-btn" id="sendBtn" onclick="sendRequest()">Envoyer</button>
+  </div>
+
+  <!-- Headers de la requête -->
+  <div style="margin-bottom:12px;">
+    <div class="section-label">Headers de la requête</div>
+    <div id="headersContainer"></div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:4px;">
+      <input class="header-key" id="newHKey" type="text" placeholder="Header key" />
+      <input class="header-val" id="newHVal" type="text" placeholder="Header value" />
+      <button class="add-btn" onclick="addHeader()" title="Ajouter un header">+</button>
+    </div>
+  </div>
+
+  <!-- Body de la requête -->
+  <div style="margin-bottom:4px;">
+    <div class="section-label">Body de la requête</div>
+    <textarea class="body-area" id="body" placeholder='{"key": "value"}'></textarea>
+  </div>
+
+  <hr class="divider" />
+
+  <!-- Zone de réponse -->
+  <div id="responseSection">
+    <div class="empty-state">La réponse s'affichera ici après l'envoi.</div>
+  </div>
+</div>
+
+<script>
+  const headers = [];
+
+  function addHeader() {
+    const k = document.getElementById('newHKey').value.trim();
+    const v = document.getElementById('newHVal').value.trim();
+    if (!k) return;
+    headers.push({ k, v });
+    document.getElementById('newHKey').value = '';
+    document.getElementById('newHVal').value = '';
+    renderHeaders();
+  }
+
+  function removeHeader(i) {
+    headers.splice(i, 1);
+    renderHeaders();
+  }
+
+  function renderHeaders() {
+    const c = document.getElementById('headersContainer');
+    c.innerHTML = headers.map((h, i) => `
+      <div class="header-row">
+        <input class="header-key" value="${esc(h.k)}" onchange="headers[${i}].k=this.value" />
+        <input class="header-val" value="${esc(h.v)}" onchange="headers[${i}].v=this.value" />
+        <button class="remove-btn" onclick="removeHeader(${i})" title="Supprimer">×</button>
+      </div>
+    `).join('');
+  }
+
+  function esc(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;');
+  }
+
+  function escHtml(s) {
+    return String(s)
+      .replace(/&/g,'&amp;')
+      .replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;');
+  }
+
+  function statusClass(code) {
+    if (code >= 200 && code < 300) return 's2xx';
+    if (code >= 300 && code < 400) return 's3xx';
+    if (code >= 400 && code < 500) return 's4xx';
+    return 's5xx';
+  }
+
+  function tryPretty(text) {
+    try { return JSON.stringify(JSON.parse(text), null, 2); }
+    catch { return text; }
+  }
+
+  function showTab(tab) {
+    document.querySelectorAll('.tab-btn').forEach(b =>
+      b.classList.toggle('active', b.dataset.tab === tab)
+    );
+    document.querySelectorAll('.resp-panel').forEach(p =>
+      p.classList.toggle('active', p.id === 'panel-' + tab)
+    );
+  }
+
+  async function sendRequest() {
+    const url = document.getElementById('url').value.trim();
+    if (!url) { alert('Veuillez saisir une URL.'); return; }
+
+    const method  = document.getElementById('method').value;
+    const bodyVal = document.getElementById('body').value.trim();
+    const btn     = document.getElementById('sendBtn');
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span>';
+
+    const sec = document.getElementById('responseSection');
+    sec.innerHTML = '<div class="empty-state"><span class="spinner"></span> Envoi en cours…</div>';
+
+    const reqHeaders = {};
+    headers.forEach(h => { if (h.k) reqHeaders[h.k] = h.v; });
+    if (['POST','PUT','PATCH'].includes(method) && bodyVal && !reqHeaders['Content-Type']) {
+      reqHeaders['Content-Type'] = 'application/json';
+    }
+
+    const opts = { method, headers: reqHeaders };
+    if (['POST','PUT','PATCH'].includes(method) && bodyVal) opts.body = bodyVal;
+
+    const t0 = performance.now();
+    try {
+      const res     = await fetch(url, opts);
+      const elapsed = Math.round(performance.now() - t0);
+      const text    = await res.text();
+      const resHeaders = [...res.headers.entries()];
+      const sc      = statusClass(res.status);
+
+      sec.innerHTML = `
+        <div class="status-bar">
+          <span class="status-badge ${sc}">${res.status} ${escHtml(res.statusText)}</span>
+          <span class="time-label">${elapsed} ms</span>
+          <span class="time-label">${text.length} octets</span>
+        </div>
+        <div class="resp-tabs">
+          <button class="tab-btn active" data-tab="body"    onclick="showTab('body')">body</button>
+          <button class="tab-btn"        data-tab="headers" onclick="showTab('headers')">headers (${resHeaders.length})</button>
+        </div>
+        <div id="panel-body" class="resp-panel active">
+          <pre class="resp-body-area">${escHtml(tryPretty(text))}</pre>
+        </div>
+        <div id="panel-headers" class="resp-panel">
+          <table class="headers-table">
+            ${resHeaders.map(([k,v]) =>
+              `<tr><td>${escHtml(k)}</td><td>${escHtml(v)}</td></tr>`
+            ).join('')}
+          </table>
+        </div>
+      `;
+    } catch (err) {
+      const elapsed = Math.round(performance.now() - t0);
+      sec.innerHTML = `
+        <div class="status-bar">
+          <span class="status-badge s5xx">Erreur réseau</span>
+          <span class="time-label">${elapsed} ms</span>
+        </div>
+        <p class="error-msg">${escHtml(err.message)}</p>
+        <div class="cors-note">
+          <strong>Note CORS :</strong> Les erreurs réseau depuis un navigateur sont souvent dues aux
+          restrictions CORS. L'API cible doit autoriser les requêtes cross-origin.<br>
+          Testez avec : <code>https://jsonplaceholder.typicode.com/posts/1</code>
+        </div>
+      `;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Envoyer';
+    }
+  }
+
+  /* Raccourcis clavier */
+  document.getElementById('url').addEventListener('keydown', e => {
+    if (e.key === 'Enter') sendRequest();
+  });
+  document.getElementById('newHVal').addEventListener('keydown', e => {
+    if (e.key === 'Enter') addHeader();
+  });
+</script>
+
+</body>
+</html>
